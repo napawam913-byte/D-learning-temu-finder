@@ -11,6 +11,19 @@
   var MAX_LISTINGS = 100;
   var SCAN_DEBOUNCE_MS = 300;
   var MIN_KEYWORD_COUNT = 2;
+  var ASSISTANT_FIELDS = [
+    "assistantWeekSold",
+    "assistantMonthSold",
+    "assistantTotalSold",
+    "assistantWeekSales",
+    "assistantMonthSales",
+    "assistantTotalSales",
+    "assistantListedAt",
+    "assistantSupplyPrice",
+    "assistantCategory",
+    "assistantShopType",
+    "assistantRawText"
+  ];
 
   var stopwords = new Set([
     "a",
@@ -92,6 +105,137 @@
     "without"
   ]);
 
+  var quantityUnits = new Set([
+    "pc",
+    "pcs",
+    "piece",
+    "pieces",
+    "pack",
+    "packs",
+    "set",
+    "sets",
+    "item",
+    "items",
+    "unit",
+    "units",
+    "pair",
+    "pairs",
+    "ct",
+    "count",
+    "qty"
+  ]);
+
+  var nonSingularWords = new Set([
+    "christmas",
+    "xmas"
+  ]);
+
+  var attributeWords = new Set([
+    "large",
+    "big",
+    "small",
+    "mini",
+    "tiny",
+    "red",
+    "blue",
+    "green",
+    "black",
+    "white",
+    "pink",
+    "purple",
+    "yellow",
+    "gold",
+    "silver",
+    "clear",
+    "transparent",
+    "christmas",
+    "christma",
+    "chirstma",
+    "chirstmas",
+    "xmas",
+    "halloween",
+    "easter",
+    "wooden",
+    "stainless",
+    "steel",
+    "metal",
+    "plastic",
+    "silicone",
+    "leather",
+    "cotton",
+    "waterproof",
+    "portable",
+    "foldable",
+    "adjustable",
+    "reusable",
+    "disposable",
+    "decorative",
+    "cute",
+    "soft",
+    "hard",
+    "heavy",
+    "lightweight",
+    "round",
+    "square",
+    "rectangular"
+  ]);
+
+  var productCategoryHeads = new Set([
+    "ball",
+    "cup",
+    "case",
+    "bag",
+    "toy",
+    "holder",
+    "protector",
+    "cover",
+    "brush",
+    "light",
+    "lamp",
+    "rack",
+    "box",
+    "organizer",
+    "bottle",
+    "plate",
+    "bowl",
+    "spoon",
+    "fork",
+    "knife",
+    "mat",
+    "pad",
+    "pillow",
+    "blanket",
+    "towel",
+    "cloth",
+    "shirt",
+    "dress",
+    "shoe",
+    "sock",
+    "hat",
+    "cap",
+    "glove",
+    "sticker",
+    "decoration",
+    "ornament",
+    "tool",
+    "charger",
+    "cable",
+    "adapter",
+    "camera",
+    "screen",
+    "stand",
+    "tray",
+    "basket",
+    "container"
+  ]);
+
+  var protectedCategoryPhrases = new Set([
+    "wooden ball",
+    "stainless steel cup",
+    "phone case",
+    "silicone case"
+  ]);
+
   var seenGoodsIds = new Set();
   var listings = [];
   var keywordStats = new Map();
@@ -102,6 +246,7 @@
   var statusEl = null;
   var statListingsEl = null;
   var statSoldEl = null;
+  var statAssistantEl = null;
   var statKeywordsEl = null;
   var activeView = "keywords";
   var keywordSortMode = "count";
@@ -223,6 +368,9 @@
 
   function normalizeEnglishWord(word) {
     var value = String(word || "").toLowerCase();
+    if (nonSingularWords.has(value)) {
+      return value;
+    }
     if (value.length <= 3) {
       return value;
     }
@@ -236,6 +384,80 @@
       return value.slice(0, -1);
     }
     return value;
+  }
+
+  function normalizeClassToken(word) {
+    var value = String(word || "").toLowerCase();
+    if (nonSingularWords.has(value)) {
+      return value;
+    }
+    if (/ies$/.test(value) && value.length > 4) {
+      return value.slice(0, -3) + "y";
+    }
+    if (/(ches|shes|xes|zes|ses)$/.test(value) && value.length > 5) {
+      return value.slice(0, -2);
+    }
+    if (/s$/.test(value) && !/(ss|us|is|mas)$/.test(value)) {
+      return value.slice(0, -1);
+    }
+    return value;
+  }
+
+  function classifyKeyword(keyword) {
+    var parts = normalizeTitle(keyword).match(/[a-z0-9]+|[\u4e00-\u9fff]+/g) || [];
+    var tokens = parts.map(normalizeClassToken);
+    var value = tokens.join(" ");
+    if (!value) {
+      return "other";
+    }
+    if (protectedCategoryPhrases.has(value)) {
+      return "product_category";
+    }
+    if (tokens.length === 1) {
+      if (attributeWords.has(tokens[0])) {
+        return "modifier";
+      }
+      if (productCategoryHeads.has(tokens[0])) {
+        return "product_category";
+      }
+      return "other";
+    }
+    if (productCategoryHeads.has(tokens[tokens.length - 1])) {
+      return "product_category";
+    }
+    if (tokens.every(function (token) {
+      return attributeWords.has(token);
+    })) {
+      return "modifier";
+    }
+    return "other";
+  }
+
+  function isQuantityUnit(word) {
+    return quantityUnits.has(String(word || "").toLowerCase());
+  }
+
+  function isQuantityToken(word) {
+    return /^\d+(?:\.\d+)?(?:pc|pcs|piece|pieces|pack|packs|set|sets|item|items|unit|units|pair|pairs|ct|count|qty)$/i.test(String(word || ""));
+  }
+
+  function removeQuantityParts(parts) {
+    var cleaned = [];
+    for (var index = 0; index < parts.length; index += 1) {
+      var part = parts[index];
+      if (/^[a-z0-9]+$/.test(part)) {
+        var nextPart = index + 1 < parts.length ? parts[index + 1] : "";
+        if (isQuantityToken(part) || isQuantityUnit(part)) {
+          continue;
+        }
+        if (/^\d+(?:\.\d+)?$/.test(part) && isQuantityUnit(nextPart)) {
+          index += 1;
+          continue;
+        }
+      }
+      cleaned.push(part);
+    }
+    return cleaned;
   }
 
   function splitTitleSegments(title) {
@@ -279,7 +501,7 @@
   function extractKeywords(title) {
     var terms = new Set();
     splitTitleSegments(title).forEach(function (segment) {
-      var parts = normalizeTitle(segment).match(/[a-z0-9]+|[\u4e00-\u9fff]+/g) || [];
+      var parts = removeQuantityParts(normalizeTitle(segment).match(/[a-z0-9]+|[\u4e00-\u9fff]+/g) || []);
       var englishWords = [];
 
       parts.forEach(function (part) {
@@ -292,7 +514,7 @@
             englishWords = [];
             return;
           }
-          if (normalizedWord && !stopwords.has(normalizedWord) && !blacklistTerms.has(normalizedWord)) {
+          if (normalizedWord && !stopwords.has(normalizedWord) && !isQuantityUnit(part) && !isQuantityToken(part) && !blacklistTerms.has(normalizedWord)) {
             englishWords.push(normalizedWord);
           }
           return;
@@ -396,6 +618,198 @@
     return el ? (el.innerText || el.textContent || "").trim() : "";
   }
 
+  function normalizeSpace(value) {
+    return String(value || "").replace(/\s+/g, " ").trim();
+  }
+
+  function hasAssistantSignal(text) {
+    return /Temu\s*选品助手|销量[:：]|总销量[:：]|上架时间[:：]|供货价[:：]|品类[:：]|店铺类型[:：]/.test(text);
+  }
+
+  function textFromNodeWithShadow(node) {
+    if (!node) {
+      return "";
+    }
+
+    var pieces = [];
+    var directText = textFrom(node);
+    if (directText) {
+      pieces.push(directText);
+    }
+
+    if (node.shadowRoot) {
+      var shadowText = textFrom(node.shadowRoot);
+      if (shadowText) {
+        pieces.push(shadowText);
+      }
+    }
+
+    if (node.tagName === "TEMPLATE" && node.content) {
+      var templateText = textFrom(node.content);
+      if (templateText) {
+        pieces.push(templateText);
+      }
+    }
+
+    if (node.querySelectorAll) {
+      Array.from(node.querySelectorAll("template[shadowrootmode]")).slice(0, 6).forEach(function (template) {
+        var nestedText = textFrom(template.content || template);
+        if (nestedText) {
+          pieces.push(nestedText);
+        }
+      });
+    }
+
+    return normalizeSpace(pieces.join(" "));
+  }
+
+  function addUniqueNode(nodes, node) {
+    if (node && nodes.indexOf(node) === -1) {
+      nodes.push(node);
+    }
+  }
+
+  function assistantTextFromCandidate(node) {
+    var text = textFromNodeWithShadow(node);
+    if (text.length > 3000) {
+      return "";
+    }
+    return hasAssistantSignal(text) ? text : "";
+  }
+
+  function findAssistantTextNearCard(card) {
+    var candidates = [];
+    var current = card;
+
+    for (var depth = 0; current && depth < 6; depth += 1) {
+      addUniqueNode(candidates, current);
+
+      var next = current.nextElementSibling;
+      for (var nextHop = 0; next && nextHop < 5; nextHop += 1) {
+        addUniqueNode(candidates, next);
+        next = next.nextElementSibling;
+      }
+
+      var previous = current.previousElementSibling;
+      for (var previousHop = 0; previous && previousHop < 2; previousHop += 1) {
+        addUniqueNode(candidates, previous);
+        previous = previous.previousElementSibling;
+      }
+
+      current = current.parentElement;
+    }
+
+    for (var i = 0; i < candidates.length; i += 1) {
+      var text = assistantTextFromCandidate(candidates[i]);
+      if (text) {
+        return text;
+      }
+    }
+    return "";
+  }
+
+  function firstAssistantMatch(text, pattern) {
+    var match = text.match(pattern);
+    return match ? normalizeSpace(match[1]) : "";
+  }
+
+  function escapeRegex(value) {
+    return String(value || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function cleanAssistantValue(value) {
+    return normalizeSpace(value).replace(/[，,。;；]+$/g, "");
+  }
+
+  function assistantTextField(text, label, nextLabels) {
+    var stops = (nextLabels || []).map(function (nextLabel) {
+      return escapeRegex(nextLabel) + "\\s*[:：]?";
+    });
+    stops.push("查看详情");
+    stops.push("$");
+
+    return cleanAssistantValue(firstAssistantMatch(
+      text,
+      new RegExp(escapeRegex(label) + "\\s*[:：]?\\s*(.+?)(?=\\s*(?:" + stops.join("|") + "))")
+    ));
+  }
+
+  function assistantInfoHasData(info) {
+    return ASSISTANT_FIELDS.some(function (field) {
+      return field !== "assistantRawText" && Boolean(info && info[field]);
+    });
+  }
+
+  function parseAssistantInfoFromText(text) {
+    var normalized = normalizeSpace(text);
+    var info = {};
+    if (!normalized || !hasAssistantSignal(normalized)) {
+      return info;
+    }
+    info.assistantRawText = normalized.slice(0, 2000);
+
+    var soldMatch = normalized.match(/销量\s*[:：]?\s*周\s*([^\s]+)\s*月\s*([^\s]+)\s*总\s*([^\s]+)/);
+    if (soldMatch) {
+      info.assistantWeekSold = cleanAssistantValue(soldMatch[1]);
+      info.assistantMonthSold = cleanAssistantValue(soldMatch[2]);
+      info.assistantTotalSold = cleanAssistantValue(soldMatch[3]);
+    }
+
+    var salesMatch = normalized.match(/销售额\s*[:：]?\s*周\s*([^\s]+)\s*月\s*([^\s]+)\s*总\s*([^\s]+)/);
+    if (salesMatch) {
+      info.assistantWeekSales = cleanAssistantValue(salesMatch[1]);
+      info.assistantMonthSales = cleanAssistantValue(salesMatch[2]);
+      info.assistantTotalSales = cleanAssistantValue(salesMatch[3]);
+    }
+
+    if (!info.assistantTotalSold) {
+      info.assistantTotalSold = cleanAssistantValue(firstAssistantMatch(normalized, /总销量\s*[:：]?\s*([^\s]+(?:\s*件)?)/));
+    }
+    if (!info.assistantTotalSales) {
+      info.assistantTotalSales = cleanAssistantValue(firstAssistantMatch(normalized, /总销售额\s*[:：]?\s*([¥￥$€£]?\s*[\d,.]+(?:\s*[KkMmWw万])?)/));
+    }
+
+    info.assistantListedAt = assistantTextField(normalized, "上架时间", ["供货价", "品类", "店铺类型"]);
+    info.assistantSupplyPrice = assistantTextField(normalized, "供货价", ["品类", "店铺类型"]);
+    info.assistantCategory = assistantTextField(normalized, "品类", ["店铺类型"]);
+    info.assistantShopType = assistantTextField(normalized, "店铺类型", [
+      "销量",
+      "销售额",
+      "总销量",
+      "总销售额",
+      "上架时间",
+      "供货价",
+      "品类",
+      "店铺类型"
+    ]);
+
+    return info;
+  }
+
+  function extractAssistantInfo(card) {
+    return parseAssistantInfoFromText(findAssistantTextNearCard(card));
+  }
+
+  function mergeAssistantFields(target, source) {
+    var changed = false;
+    ASSISTANT_FIELDS.forEach(function (field) {
+      if (source[field] && target[field] !== source[field]) {
+        target[field] = source[field];
+        changed = true;
+      }
+    });
+    return changed;
+  }
+
+  function findListingById(id) {
+    for (var i = 0; i < listings.length; i += 1) {
+      if (listings[i].id === id) {
+        return listings[i];
+      }
+    }
+    return null;
+  }
+
   function extractSalesText(card) {
     var saleTipNodes = Array.from(card.querySelectorAll('[data-type="saleTips"]'));
     for (var i = 0; i < saleTipNodes.length; i += 1) {
@@ -406,6 +820,25 @@
       }
     }
     return "";
+  }
+
+  function imageUrlFromSrcset(srcset) {
+    var parts = String(srcset || "").split(",").map(function (part) {
+      return normalizeSpace(part).split(/\s+/)[0];
+    }).filter(Boolean);
+    return parts.length ? parts[parts.length - 1] : "";
+  }
+
+  function extractImageUrl(card) {
+    var image = card.querySelector("img");
+    if (!image) {
+      return "";
+    }
+    return image.currentSrc ||
+      image.src ||
+      image.getAttribute("data-src") ||
+      imageUrlFromSrcset(image.getAttribute("srcset")) ||
+      "";
   }
 
   function parseCard(card, fallbackRank) {
@@ -427,7 +860,7 @@
     var salesText = extractSalesText(card);
 
     var price = parsePrice(textFrom(card.querySelector('[data-type="price"]')));
-    return {
+    var listing = {
       id: id,
       title: title.replace(/\s+/g, " ").trim(),
       url: url,
@@ -435,9 +868,12 @@
       salesText: salesText.replace(/\s+/g, " ").trim(),
       price: price.value,
       priceText: price.text,
+      imageUrl: extractImageUrl(card),
       rank: fallbackRank,
       capturedAt: Date.now()
     };
+    mergeAssistantFields(listing, extractAssistantInfo(card));
+    return listing;
   }
 
   function scoreForSold(sold) {
@@ -476,6 +912,7 @@
       if (!row) {
         row = {
           keyword: term,
+          type: classifyKeyword(term),
           count: 0,
           revenue: 0,
           listingIds: new Set(),
@@ -616,10 +1053,11 @@
   }
 
   function buildCsv() {
-    var rows = [["keyword", "count", "countRate", "lnRevenue", "score"]];
+    var rows = [["keyword", "keywordType", "count", "countRate", "lnRevenue", "score"]];
     sortedKeywords({ minCount: 1, sortBy: keywordSortMode }).forEach(function (row) {
       rows.push([
         row.keyword,
+        row.type || classifyKeyword(row.keyword),
         row.count,
         formatScore(keywordRate(row)) + "%",
         formatScore(row.revenue),
@@ -632,7 +1070,32 @@
   }
 
   function buildListingCsv() {
-    var rows = [["rank", "id", "sold", "salesText", "price", "priceText", "salesAmount", "lnRevenue", "title", "url", "capturedAt"]];
+    var rows = [[
+      "rank",
+      "id",
+      "sold",
+      "salesText",
+      "price",
+      "priceText",
+      "salesAmount",
+      "lnRevenue",
+      "assistantWeekSold",
+      "assistantMonthSold",
+      "assistantTotalSold",
+      "assistantWeekSales",
+      "assistantMonthSales",
+      "assistantTotalSales",
+      "listedAt",
+      "supplyPrice",
+      "category",
+      "shopType",
+      "assistantCaptured",
+      "title",
+      "url",
+      "imageUrl",
+      "capturedAt",
+      "assistantRawText"
+    ]];
     listings.slice().sort(function (a, b) {
       return a.rank - b.rank;
     }).forEach(function (listing) {
@@ -647,9 +1110,22 @@
         listing.priceText || "",
         formatScore(salesAmount),
         formatScore(revenue),
+        listing.assistantWeekSold || "",
+        listing.assistantMonthSold || "",
+        listing.assistantTotalSold || "",
+        listing.assistantWeekSales || "",
+        listing.assistantMonthSales || "",
+        listing.assistantTotalSales || "",
+        listing.assistantListedAt || "",
+        listing.assistantSupplyPrice || "",
+        listing.assistantCategory || "",
+        listing.assistantShopType || "",
+        assistantInfoHasData(listing) ? "yes" : "",
         listing.title,
         listing.url,
-        new Date(listing.capturedAt).toISOString()
+        listing.imageUrl || "",
+        new Date(listing.capturedAt).toISOString(),
+        listing.assistantRawText || ""
       ]);
     });
     return rows.map(function (row) {
@@ -691,7 +1167,7 @@
       '  <div class="temu-kc-actions">',
       '    <button class="temu-kc-icon-btn" type="button" data-action="minimize" title="最小化">-</button>',
       '    <button class="temu-kc-btn" type="button" data-action="copy-keywords">关键词CSV</button>',
-      '    <button class="temu-kc-btn" type="button" data-action="copy-listings">ListingCSV</button>',
+      '    <button class="temu-kc-btn" type="button" data-action="copy-listings">Temu数据CSV</button>',
       '    <button class="temu-kc-btn" type="button" data-action="reset">清除</button>',
       "  </div>",
       "</div>",
@@ -699,6 +1175,7 @@
       '  <div class="temu-kc-stats">',
       '    <div class="temu-kc-stat"><div class="temu-kc-stat-label">Listing</div><div class="temu-kc-stat-value" data-stat="listings">0</div></div>',
       '    <div class="temu-kc-stat"><div class="temu-kc-stat-label">有销量</div><div class="temu-kc-stat-value" data-stat="sold">0</div></div>',
+      '    <div class="temu-kc-stat"><div class="temu-kc-stat-label">助手</div><div class="temu-kc-stat-value" data-stat="assistant">0</div></div>',
       '    <div class="temu-kc-stat"><div class="temu-kc-stat-label">关键词</div><div class="temu-kc-stat-value" data-stat="keywords">0</div></div>',
       "  </div>",
       '  <div class="temu-kc-status" data-role="status">Waiting for listings...</div>',
@@ -743,6 +1220,7 @@
     statusEl = panel.querySelector('[data-role="status"]');
     statListingsEl = panel.querySelector('[data-stat="listings"]');
     statSoldEl = panel.querySelector('[data-stat="sold"]');
+    statAssistantEl = panel.querySelector('[data-stat="assistant"]');
     statKeywordsEl = panel.querySelector('[data-stat="keywords"]');
 
     panel.addEventListener("click", function (event) {
@@ -760,8 +1238,8 @@
         downloadCsv("temu-keywords-" + timestampForFile() + ".csv", buildCsv());
         setStatus("关键词 CSV 已下载。");
       } else if (action === "copy-listings") {
-        downloadCsv("temu-listings-" + timestampForFile() + ".csv", buildListingCsv());
-        setStatus("Listing CSV 已下载。");
+        downloadCsv("temu-data-" + timestampForFile() + ".csv", buildListingCsv());
+        setStatus("Temu 数据 CSV 已下载。");
       } else if (action === "view") {
         activeView = button.getAttribute("data-view") || "keywords";
         renderPanel();
@@ -791,9 +1269,11 @@
     var soldListings = listings.filter(function (listing) {
       return listing.sold > 0;
     }).length;
+    var assistantListings = listings.filter(assistantInfoHasData).length;
 
     statListingsEl.textContent = formatInt(listings.length);
     statSoldEl.textContent = formatInt(soldListings);
+    statAssistantEl.textContent = formatInt(assistantListings);
     statKeywordsEl.textContent = formatInt(allRows.length);
     updateActiveView();
     if (activeView === "listings") {
@@ -832,6 +1312,53 @@
     });
   }
 
+  function assistantSummaryForListing(listing) {
+    var parts = [];
+    var soldParts = [];
+    var salesParts = [];
+
+    if (listing.assistantWeekSold) {
+      soldParts.push("周" + listing.assistantWeekSold);
+    }
+    if (listing.assistantMonthSold) {
+      soldParts.push("月" + listing.assistantMonthSold);
+    }
+    if (listing.assistantTotalSold) {
+      soldParts.push("总" + listing.assistantTotalSold);
+    }
+    if (soldParts.length) {
+      parts.push("销量 " + soldParts.join("/"));
+    }
+
+    if (listing.assistantWeekSales) {
+      salesParts.push("周" + listing.assistantWeekSales);
+    }
+    if (listing.assistantMonthSales) {
+      salesParts.push("月" + listing.assistantMonthSales);
+    }
+    if (listing.assistantTotalSales) {
+      salesParts.push("总" + listing.assistantTotalSales);
+    }
+    if (salesParts.length) {
+      parts.push("销售额 " + salesParts.join("/"));
+    }
+
+    if (listing.assistantListedAt) {
+      parts.push("上架 " + listing.assistantListedAt);
+    }
+    if (listing.assistantSupplyPrice) {
+      parts.push("供货 " + listing.assistantSupplyPrice);
+    }
+    if (listing.assistantCategory) {
+      parts.push("品类 " + listing.assistantCategory);
+    }
+    if (listing.assistantShopType) {
+      parts.push("店铺 " + listing.assistantShopType);
+    }
+
+    return parts.join(" · ");
+  }
+
   function renderListingDebug() {
     if (!listingTableBody) {
       return;
@@ -845,12 +1372,17 @@
       return a.rank - b.rank;
     }).map(function (listing) {
       var soldClass = listing.sold > 0 ? "temu-kc-num" : "temu-kc-num temu-kc-missing";
+      var assistantSummary = assistantSummaryForListing(listing);
+      var titleHtml = escapeHtml(listing.title);
+      if (assistantSummary) {
+        titleHtml += '<div class="temu-kc-assistant">' + escapeHtml(assistantSummary) + "</div>";
+      }
       return [
         "<tr>",
         '  <td class="temu-kc-num">' + formatInt(listing.rank) + "</td>",
         '  <td class="' + soldClass + '">' + formatInt(listing.sold) + "</td>",
         '  <td class="temu-kc-sales-text">' + escapeHtml(listing.salesText || "-") + "</td>",
-        '  <td class="temu-kc-listing-title" title="' + escapeHtml(listing.id) + '">' + escapeHtml(listing.title) + "</td>",
+        '  <td class="temu-kc-listing-title" title="' + escapeHtml(listing.id) + '">' + titleHtml + "</td>",
         "</tr>"
       ].join("");
     }).join("");
@@ -861,9 +1393,17 @@
 
     var cards = Array.from(document.querySelectorAll(CARD_SELECTOR));
     var added = 0;
+    var updated = 0;
     cards.forEach(function (card, index) {
       var item = parseCard(card, index + 1);
-      if (!item || seenGoodsIds.has(item.id)) {
+      if (!item) {
+        return;
+      }
+      if (seenGoodsIds.has(item.id)) {
+        var existing = findListingById(item.id);
+        if (existing && mergeAssistantFields(existing, item)) {
+          updated += 1;
+        }
         return;
       }
       seenGoodsIds.add(item.id);
@@ -871,11 +1411,13 @@
       added += 1;
     });
 
-    if (added > 0 || !listings.length) {
+    if (added > 0 || updated > 0 || !listings.length) {
       renderPanel();
     }
     if (added > 0) {
-      setStatus("Added " + added + " listings. Retained " + listings.length + "/" + MAX_LISTINGS + ".");
+      setStatus("Added " + added + " listings. Assistant rows " + listings.filter(assistantInfoHasData).length + "/" + listings.length + ".");
+    } else if (updated > 0) {
+      setStatus("Updated assistant fields for " + updated + " listings.");
     }
   }
 
@@ -888,6 +1430,19 @@
     seenGoodsIds = new Set();
     listings = [];
     keywordStats = new Map();
+  }
+
+  function getAssistantSamples(limit) {
+    var samples = [];
+    var maxSamples = limit || 20;
+    var nodes = Array.from(document.querySelectorAll("body *"));
+    for (var i = 0; i < nodes.length && samples.length < maxSamples; i += 1) {
+      var text = assistantTextFromCandidate(nodes[i]);
+      if (text && samples.indexOf(text) === -1) {
+        samples.push(text);
+      }
+    }
+    return samples;
   }
 
   function startObserver() {
@@ -906,6 +1461,7 @@
 
   window.__temuKeywordCounterDebug = {
     parseSold: parseSold,
+    parseAssistantInfo: parseAssistantInfoFromText,
     extractKeywords: extractKeywords,
     scanListings: scanListings,
     getListings: function () {
@@ -917,6 +1473,7 @@
     getKeywordSources: function (keyword) {
       var row = keywordStats.get(keyword);
       return row ? row.sources.slice() : [];
-    }
+    },
+    getAssistantSamples: getAssistantSamples
   };
 })();
