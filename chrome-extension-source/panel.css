@@ -1,0 +1,310 @@
+#temu-keyword-counter-panel {
+  position: fixed;
+  top: 82px;
+  right: 14px;
+  z-index: 2147483647;
+  width: 318px;
+  max-height: calc(100vh - 104px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: #30261d;
+  background: #fff8ed;
+  border: 1px solid rgba(180, 116, 55, 0.28);
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(92, 56, 24, 0.2);
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12px;
+  line-height: 1.32;
+}
+
+#temu-keyword-counter-panel.temu-kc-collapsed {
+  width: 210px;
+}
+
+#temu-keyword-counter-panel.temu-kc-minimized {
+  width: 190px;
+  max-height: 46px;
+}
+
+#temu-keyword-counter-panel * {
+  box-sizing: border-box;
+}
+
+.temu-kc-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 8px;
+  border-bottom: 1px solid #efd9c3;
+  background: #fff3df;
+}
+
+.temu-kc-title {
+  min-width: 0;
+  max-width: 42px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3a2717;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.temu-kc-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 5px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.temu-kc-icon-btn {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #e0b98f;
+  border-radius: 8px;
+  color: #6b3b12;
+  background: #fffaf2;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.temu-kc-icon-btn:hover {
+  border-color: #c47a31;
+  background: #fff0d7;
+}
+
+.temu-kc-btn {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #e0b98f;
+  border-radius: 8px;
+  color: #5b3518;
+  background: #fffaf2;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.temu-kc-btn:hover {
+  border-color: #c47a31;
+  background: #fff0d7;
+}
+
+.temu-kc-body {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+
+#temu-keyword-counter-panel.temu-kc-minimized .temu-kc-body,
+#temu-keyword-counter-panel.temu-kc-minimized .temu-kc-btn {
+  display: none;
+}
+
+#temu-keyword-counter-panel.temu-kc-collapsed .temu-kc-body {
+  display: none;
+}
+
+.temu-kc-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid #efd9c3;
+  background: #fffaf2;
+}
+
+.temu-kc-stat {
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid #f1dfc9;
+  border-radius: 9px;
+  background: #fff6e8;
+}
+
+.temu-kc-stat-label {
+  color: #8a6851;
+  font-size: 10px;
+}
+
+.temu-kc-stat-value {
+  margin-top: 1px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #2f2418;
+}
+
+.temu-kc-status {
+  padding: 6px 8px;
+  border-bottom: 1px solid #efd9c3;
+  color: #7d654f;
+  background: #fffdf8;
+  font-size: 11px;
+}
+
+.temu-kc-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px 4px;
+  border-bottom: 0;
+  background: #fffdf8;
+}
+
+.temu-kc-tab {
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid #e0b98f;
+  border-radius: 999px;
+  color: #5b3518;
+  background: #fffaf2;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.temu-kc-tab:hover {
+  background: #fff0d7;
+}
+
+.temu-kc-tab-active {
+  border-color: #9a4f13;
+  color: #fffaf2;
+  background: #9a4f13;
+}
+
+.temu-kc-hidden {
+  display: none;
+}
+
+.temu-kc-sortbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 7px;
+  border-bottom: 1px solid #efd9c3;
+  background: #fffdf8;
+}
+
+.temu-kc-sort-label {
+  color: #8a6851;
+  font-size: 11px;
+}
+
+.temu-kc-sort {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid #e0b98f;
+  border-radius: 999px;
+  color: #5b3518;
+  background: #fffaf2;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.temu-kc-sort:hover {
+  background: #fff0d7;
+}
+
+.temu-kc-sort-active {
+  border-color: #e16a1a;
+  color: #fffaf2;
+  background: #e16a1a;
+}
+
+.temu-kc-table-wrap {
+  min-height: 148px;
+  background: #fffdf8;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.temu-kc-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.temu-kc-table th,
+.temu-kc-table td {
+  padding: 6px 6px;
+  border-bottom: 1px solid #f1dfc9;
+  text-align: left;
+  vertical-align: top;
+}
+
+.temu-kc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: #6f4d34;
+  background: #fff3df;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.temu-kc-col-keyword {
+  width: 46%;
+}
+
+.temu-kc-col-count {
+  width: 15%;
+}
+
+.temu-kc-col-revenue,
+.temu-kc-col-weight {
+  width: 19.5%;
+}
+
+.temu-kc-col-rank {
+  width: 34px;
+}
+
+.temu-kc-col-listing-sold {
+  width: 62px;
+}
+
+.temu-kc-col-sales-text {
+  width: 72px;
+}
+
+.temu-kc-col-title {
+  width: auto;
+}
+
+.temu-kc-keyword {
+  color: #2f2418;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+.temu-kc-num {
+  color: #3d3024;
+  font-variant-numeric: tabular-nums;
+}
+
+.temu-kc-missing {
+  color: #b42318;
+  font-weight: 700;
+}
+
+.temu-kc-sales-text {
+  color: #6f4d34;
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+.temu-kc-listing-title {
+  color: #30261d;
+  word-break: break-word;
+}
+
+.temu-kc-empty {
+  padding: 22px 10px;
+  color: #8a6851;
+  text-align: center;
+}
